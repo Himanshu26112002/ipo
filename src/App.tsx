@@ -1,5 +1,8 @@
-import { useState, useEffect } from "react";
+﻿import { useState, useEffect } from "react";
+import { Sun, Moon } from "lucide-react";
 import { supabase, SUPABASE_AVAILABLE } from "./lib/supabase";
+import { mockIPOs, demoPanCards, demoApplications } from "./lib/mockData";
+import { IPO, PANCard, IPOApplication } from "./lib/types";
 
 import { Toaster } from "./components/ui/sonner";
 import { Login } from "./components/Login";
@@ -13,15 +16,23 @@ type AppView = "dashboard" | "my-ipos";
 
 export default function App() {
   const [authView, setAuthView] = useState<AuthView>("login");
+  const [theme, setTheme] = useState<"light" | "dark">(
+    () => (localStorage.getItem("ipo-theme") as "light" | "dark") || "light"
+  );
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    localStorage.setItem("ipo-theme", theme);
+  }, [theme]);
+
   const [currentUser, setCurrentUser] = useState<any | null>(null);
   const [appView, setAppView] = useState<AppView>("dashboard");
-  const [panCards, setPanCards] = useState<any[]>([]);
-  const [applications, setApplications] = useState<any[]>([]);
-  const [ipos, setIpos] = useState<any[]>([]);
+  const [panCards, setPanCards] = useState<PANCard[]>([]);
+  const [applications, setApplications] = useState<IPOApplication[]>([]);
+  const [ipos, setIpos] = useState<IPO[]>(mockIPOs);
+  const [iposLoading, setIposLoading] = useState(false);
 
-  // Restore Supabase session when page loads
   useEffect(() => {
-    // Always load IPOs on mount
     loadIPOs();
 
     if (!SUPABASE_AVAILABLE) {
@@ -32,7 +43,6 @@ export default function App() {
       if (data?.session?.user) {
         setCurrentUser(data.session.user);
         loadData(data.session.user.id);
-        loadIPOs();
       }
     });
 
@@ -41,12 +51,10 @@ export default function App() {
         if (session?.user) {
           setCurrentUser(session.user);
           loadData(session.user.id);
-          loadIPOs();
         } else {
           setCurrentUser(null);
           setPanCards([]);
           setApplications([]);
-          setIpos([]);
         }
       }
     );
@@ -54,9 +62,12 @@ export default function App() {
     return () => listener?.subscription?.unsubscribe?.();
   }, []);
 
-  // Load PAN + IPO Applications
   async function loadData(userId: string) {
-    if (!SUPABASE_AVAILABLE) return;
+    if (!SUPABASE_AVAILABLE || userId === "demo-investor") {
+      setPanCards(demoPanCards);
+      setApplications(demoApplications);
+      return;
+    }
 
     const { data: pans } = await supabase
       .from("pan_cards")
@@ -66,209 +77,102 @@ export default function App() {
 
     const { data: apps } = await supabase
       .from("ipo_applications")
-      .select("*, ipos(name, symbol)")
+      .select("*")
       .eq("user_id", userId)
       .order("created_at", { ascending: false });
 
-    const mapped = (apps || []).map((rec: any) => ({
+    const mapped: IPOApplication[] = (apps || []).map((rec: any) => ({
       id: rec.id,
       userId: rec.user_id,
       panNumber: rec.pan_number,
       dmatAccount: rec.dmat_account,
-      ipoName: rec.ipo_name ?? rec.ipos?.name ?? "",
-      lot_size: rec.applied_lots ?? rec.lot_size,
-      price: rec.price,
-      upiId: rec.upi_id,
+      ipoName: rec.ipo_name ?? "",
+      lotSize: rec.applied_lots ?? rec.lotSize ?? 1,
+      price: rec.price ?? 0,
+      upiId: rec.upi_id ?? "",
       createdAt: rec.created_at,
-      status: rec.status,
+      status: rec.status ?? "Pending",
       sme: rec.sme ?? false,
-      registrar: rec.registrar ?? null,
+      registrar: rec.registrar ?? "Link Intime India Pvt Ltd",
     }));
 
     setApplications(mapped);
   }
 
-  // Load IPO list (with mock data for testing)
-  async function loadIPOs() {
-    try {
-      // Mock IPO data for testing
-      const mockIPOs = [
-        {
-          id: "1",
-          name: "Anvi Organics Limited",
-          symbol: "ANVI",
-          price: 285,
-          open_price: 285,
-          high_price: 290,
-          low_price: 280,
-          gmp: 45,
-          sme: false,
-          sector: "Chemicals",
-          open_date: "2025-12-02",
-          close_date: "2025-12-06",
-          allotment_date: "2025-12-10",
-          listing_date: "2025-12-13",
-          subscription_retail: 8.5,
-          subscription_hni: 12.3,
-          subscription_institutional: 15.2,
-          issue_size: "₹50 Cr",
-          lot_size: 52,
-          ipo_status: "Open"
-        },
-        {
-          id: "2",
-          name: "Exicom Tele Systems Limited",
-          symbol: "EXICOM",
-          price: 187,
-          open_price: 187,
-          high_price: 195,
-          low_price: 180,
-          gmp: 28,
-          sme: false,
-          sector: "Telecom",
-          open_date: "2025-12-03",
-          close_date: "2025-12-07",
-          allotment_date: "2025-12-11",
-          listing_date: "2025-12-14",
-          subscription_retail: 6.8,
-          subscription_hni: 9.1,
-          subscription_institutional: 12.5,
-          issue_size: "₹35 Cr",
-          lot_size: 80,
-          ipo_status: "Open"
-        },
-        {
-          id: "3",
-          name: "Medtech Innovation IPO",
-          symbol: "MEDTECH",
-          price: 420,
-          open_price: 420,
-          high_price: 435,
-          low_price: 410,
-          gmp: 65,
-          sme: false,
-          sector: "Healthcare",
-          open_date: "2025-12-01",
-          close_date: "2025-12-05",
-          allotment_date: "2025-12-09",
-          listing_date: "2025-12-12",
-          subscription_retail: 18.5,
-          subscription_hni: 25.3,
-          subscription_institutional: 32.1,
-          issue_size: "₹100 Cr",
-          lot_size: 35,
-          ipo_status: "Open"
-        },
-        {
-          id: "4",
-          name: "SME Startup India",
-          symbol: "SMEINDIA",
-          price: 125,
-          open_price: 125,
-          high_price: 130,
-          low_price: 120,
-          gmp: 15,
-          sme: true,
-          sector: "IT Services",
-          open_date: "2025-12-04",
-          close_date: "2025-12-08",
-          allotment_date: "2025-12-12",
-          listing_date: "2025-12-15",
-          subscription_retail: 5.2,
-          subscription_hni: 7.8,
-          subscription_institutional: 10.5,
-          issue_size: "₹10 Cr",
-          lot_size: 120,
-          ipo_status: "Open"
-        },
-        {
-          id: "5",
-          name: "Upcoming Logistic IPO",
-          symbol: "LOGISTICS",
-          price: 350,
-          open_price: 350,
-          high_price: null,
-          low_price: null,
-          gmp: null,
-          sme: false,
-          sector: "Logistics",
-          open_date: "2025-12-10",
-          close_date: "2025-12-14",
-          allotment_date: "2025-12-18",
-          listing_date: "2025-12-21",
-          subscription_retail: 0,
-          subscription_hni: 0,
-          subscription_institutional: 0,
-          issue_size: "₹75 Cr",
-          lot_size: 42,
-          ipo_status: "Upcoming"
-        }
-      ];
+  function loadIPOs() {
+    setIposLoading(true);
+    setIpos(mockIPOs);
+    setTimeout(() => setIposLoading(false), 200);
+  }
 
-      setIpos(mockIPOs);
-    } catch (error) {
-      console.error('Error loading IPOs:', error);
-      // Still show mock data even on error
-      const mockIPOs = [
-        {
-          id: "1",
-          name: "Anvi Organics Limited",
-          symbol: "ANVI",
-          price: 285,
-          open_price: 285,
-          gmp: 45,
-          sme: false,
-          sector: "Chemicals",
-          open_date: "2025-12-02",
-          close_date: "2025-12-06",
-          allotment_date: "2025-12-10",
-          listing_date: "2025-12-13",
-          subscription_retail: 8.5,
-          subscription_hni: 12.3,
-          issue_size: "₹50 Cr",
-          lot_size: 52
-        }
-      ];
-      setIpos(mockIPOs);
-    }
+  function handleDemoLogin() {
+    const demoUser = {
+      id: "demo-investor",
+      email: "raghav.kulkarni@finmail.in",
+      user_metadata: { full_name: "Raghavendra Kulkarni" },
+    };
+    setCurrentUser(demoUser);
+    setPanCards(demoPanCards);
+    setApplications(demoApplications);
+    setAppView("dashboard");
   }
 
   async function handleLogout() {
-    if (SUPABASE_AVAILABLE) {
+    if (SUPABASE_AVAILABLE && currentUser?.id !== "demo-investor") {
       await supabase.auth.signOut();
     }
     setCurrentUser(null);
     setPanCards([]);
     setApplications([]);
+    setAppView("dashboard");
   }
 
-  // Show login/signup screen if not authenticated
   if (!currentUser) {
     return (
       <>
         {authView === "login" ? (
           <Login
-            onLogin={(user) => setCurrentUser(user)}
+            onLogin={(user) => {
+              setCurrentUser(user);
+              loadData(user.id);
+            }}
             onSwitchToSignup={() => setAuthView("signup")}
+            onDemoLogin={handleDemoLogin}
           />
         ) : (
-          <Signup 
-            onSignup={(user) => setCurrentUser(user)}
-            onSwitchToLogin={() => setAuthView("login")} 
+          <Signup
+            onSignup={(user) => {
+              setCurrentUser(user);
+              loadData(user.id);
+            }}
+            onSwitchToLogin={() => setAuthView("login")}
           />
         )}
+
+        <button
+          type="button"
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          aria-label="Toggle theme"
+          title="Switch theme"
+          className="fixed right-5 top-5 z-50 flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-3.5 text-sm font-medium text-foreground shadow-sm transition hover:bg-accent"
+        >
+          {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          <span>{theme === "dark" ? "Light" : "Dark"}</span>
+        </button>
         <Toaster />
       </>
     );
   }
 
-  // Main App Screen
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background text-foreground">
       <Navbar
         onLogout={handleLogout}
         currentView={appView}
         onViewChange={setAppView}
+        theme={theme}
+        onToggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
+        userEmail={currentUser.email}
       />
 
       {appView === "dashboard" ? (
@@ -278,6 +182,16 @@ export default function App() {
           applications={applications}
           userId={currentUser.id}
           refreshIPOs={loadIPOs}
+          iposLoading={iposLoading}
+          onAddApplication={(newApp) =>
+            setApplications((prev) => [newApp, ...prev])
+          }
+          onAddPan={(newPan) =>
+            setPanCards((prev) => [newPan, ...prev])
+          }
+          onDeletePan={(panId) =>
+            setPanCards((prev) => prev.filter((p) => p.id !== panId))
+          }
         />
       ) : (
         <MyIPOs applications={applications} />

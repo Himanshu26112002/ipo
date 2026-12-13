@@ -1,347 +1,544 @@
-import { useState, useEffect } from "react";
+﻿import { useState, useMemo } from "react";
 import { supabase, SUPABASE_AVAILABLE } from "../lib/supabase";
+import { IPO, PANCard, IPOApplication } from "../lib/types";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Card, CardContent } from "./ui/card";
 import { Badge } from "./ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "./ui/dialog";
-import { fetchIPOGMP } from "../services/ipoService";
-import { Plus, Trash2, TrendingUp } from "lucide-react";
+import { toast } from "sonner";
+import {
+  Plus,
+  Trash2,
+  TrendingUp,
+  Search,
+  RefreshCw,
+  Calendar,
+  Layers,
+  Wallet,
+  CheckCircle2,
+} from "lucide-react";
 
 interface DashboardProps {
   userId: string;
-  ipos: any[];
-  panCards: any[];
-  applications: any[];
+  ipos: IPO[];
+  panCards: PANCard[];
+  applications: IPOApplication[];
   refreshIPOs: () => void;
   iposLoading?: boolean;
-  iposError?: string | null;
+  onAddApplication?: (app: IPOApplication) => void;
+  onAddPan?: (pan: PANCard) => void;
+  onDeletePan?: (panId: string) => void;
 }
 
-export function Dashboard({ userId, ipos, panCards, refreshIPOs, iposLoading, iposError }: DashboardProps) {
+function parseUpperPrice(priceBand: string): number {
+  const matches = priceBand.match(/₹?\s*([\d,]+)/g);
+  if (!matches || matches.length === 0) return 0;
+  const last = matches[matches.length - 1].replace(/[₹,\s]/g, "");
+  return Number(last) || 0;
+}
+
+export function Dashboard({
+  userId,
+  ipos,
+  panCards,
+  applications,
+  refreshIPOs,
+  iposLoading,
+  onAddApplication,
+  onAddPan,
+  onDeletePan,
+}: DashboardProps) {
+  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "upcoming" | "closed">("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
   const [showAddPAN, setShowAddPAN] = useState(false);
   const [showApplyIPO, setShowApplyIPO] = useState(false);
+
   const [panNumber, setPanNumber] = useState("");
   const [panHolderName, setPanHolderName] = useState("");
   const [dmat, setDmat] = useState("");
-  const [selectedIPO, setSelectedIPO] = useState<any | null>(null);
-  const [selectedPANForApplication, setSelectedPANForApplication] = useState<any | null>(null);
+
+  const [selectedIPO, setSelectedIPO] = useState<IPO | null>(null);
+  const [selectedPanId, setSelectedPanId] = useState("");
   const [lots, setLots] = useState(1);
-  const [cutOffPrice, setCutOffPrice] = useState("");
-  const [upi, setUpi] = useState("");  
+  const [upi, setUpi] = useState("");
   const [error, setError] = useState("");
-  const [ipoList, setIpoList] = useState(ipos);
+  const [submitting, setSubmitting] = useState(false);
 
-  // ✅ Detect Angel One demat
-  function isAngelOneDemat(dematNumber: string) {
-    return dematNumber.startsWith("12081600");
+  const filteredIPOs = useMemo(() => {
+    return ipos.filter((ipo) => {
+      const matchesStatus = statusFilter === "all" || ipo.status === statusFilter;
+      const q = searchQuery.trim().toLowerCase();
+      const matchesQuery =
+        !q ||
+        ipo.companyName.toLowerCase().includes(q) ||
+        ipo.sector.toLowerCase().includes(q) ||
+        ipo.priceBand.toLowerCase().includes(q);
+      return matchesStatus && matchesQuery;
+    });
+  }, [ipos, statusFilter, searchQuery]);
+
+  const openCount = ipos.filter((i) => i.status === "open").length;
+  const upcomingCount = ipos.filter((i) => i.status === "upcoming").length;
+  const avgGmp =
+    ipos.length > 0
+      ? Math.round(ipos.reduce((acc, item) => acc + (item.gmp || 0), 0) / ipos.length)
+      : 0;
+
+  const cutOffPrice = selectedIPO ? parseUpperPrice(selectedIPO.priceBand) : 0;
+  const totalShares = selectedIPO ? selectedIPO.lotSize * Math.max(1, lots) : 0;
+  const totalBidAmount = totalShares * cutOffPrice;
+  const estListingGain = selectedIPO ? totalShares * (selectedIPO.gmp || 0) : 0;
+
+  async function handleAddPAN(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+
+    const cleanPan = panNumber.trim().toUpperCase();
+    const cleanDmat = dmat.trim();
+
+    if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(cleanPan)) {
+      setError("Enter a valid 10-character PAN (e.g., ABCDE1234F).");
+      return;
+    }
+
+    if (cleanDmat.length < 12) {
+      setError("Enter a valid 12–16 digit Demat / BO ID.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (SUPABASE_AVAILABLE && userId !== "demo-investor") {
+        const { data, error: insertError } = await supabase
+          .from("pan_cards")
+          .insert({
+            user_id: userId,
+            pan_number: cleanPan,
+            holder_name: panHolderName.trim(),
+            dmat_account: cleanDmat,
+          })
+          .select()
+          .single();
+
+        if (insertError) {
+          setError(insertError.code === "23505" ? "This PAN is already linked." : insertError.message);
+          return;
+        }
+
+        onAddPan?.({
+          id: data.id,
+          userId,
+          panNumber: cleanPan,
+          holderName: panHolderName.trim() || "Account Holder",
+          phone: "+91 98000 00000",
+          dmatAccount: cleanDmat,
+          verified: true,
+          createdAt: new Date().toISOString(),
+        });
+      } else {
+        onAddPan?.({
+          id: `pan-${Date.now()}`,
+          userId,
+          panNumber: cleanPan,
+          holderName: panHolderName.trim() || "Account Holder",
+          phone: "+91 98290 00000",
+          dmatAccount: cleanDmat,
+          verified: true,
+          createdAt: new Date().toISOString(),
+        });
+      }
+
+      toast.success(`PAN ${cleanPan} added`);
+      setPanHolderName("");
+      setPanNumber("");
+      setDmat("");
+      setShowAddPAN(false);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  // ✅ Redirect to Angel One IPO page
-  function redirectToAngelIPO(symbol: string) {
-    window.open(`https://trade.angelone.in/ipo?symbol=${symbol}`, "_blank");
+  async function handleDeletePAN(id: string) {
+    if (SUPABASE_AVAILABLE && userId !== "demo-investor") {
+      await supabase.from("pan_cards").delete().eq("id", id);
+    }
+    onDeletePan?.(id);
+    toast.success("PAN profile removed");
   }
 
-  // ✅ Fetch GMP for each IPO from real-time API
-  useEffect(() => {
-    async function loadGMP() {
-      const updated = [...ipoList];
-      for (let ipo of updated) {
-        try {
-          const gmp = await fetchIPOGMP(ipo.symbol);
-          ipo.gmp = gmp ?? null;
-        } catch {
-          ipo.gmp = null;
+  function openApplyModal(ipo: IPO) {
+    setSelectedIPO(ipo);
+    setSelectedPanId(panCards[0]?.id || "");
+    setLots(1);
+    setUpi("");
+    setError("");
+    setShowApplyIPO(true);
+  }
+
+  async function handleSubmitApplication(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+
+    if (!selectedIPO) return;
+    const chosenPan = panCards.find((p) => p.id === selectedPanId);
+    if (!chosenPan) {
+      setError("Please select a PAN & Demat profile first.");
+      return;
+    }
+    if (!/^[a-zA-Z0-9._-]+@[a-zA-Z0-9]+$/.test(upi.trim())) {
+      setError("Enter a valid UPI ID (e.g., investor@okicici).");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const newApplication: IPOApplication = {
+        id: `app-${Date.now()}`,
+        userId,
+        panNumber: chosenPan.panNumber,
+        dmatAccount: chosenPan.dmatAccount,
+        ipoName: selectedIPO.companyName,
+        lotSize: totalShares,
+        price: cutOffPrice,
+        upiId: upi.trim().toLowerCase(),
+        createdAt: new Date().toISOString(),
+        status: "Pending",
+        registrar: "Link Intime India Pvt Ltd",
+        sme: selectedIPO.sector.toLowerCase().includes("sme"),
+      };
+
+      if (SUPABASE_AVAILABLE && userId !== "demo-investor") {
+        const { error: insertError } = await supabase.from("ipo_applications").insert({
+          user_id: userId,
+          pan_number: chosenPan.panNumber,
+          dmat_account: chosenPan.dmatAccount,
+          ipo_name: selectedIPO.companyName,
+          applied_lots: lots,
+          price: cutOffPrice,
+          upi_id: upi.trim().toLowerCase(),
+          status: "Pending",
+        });
+
+        if (insertError) {
+          setError(insertError.message);
+          return;
         }
       }
-      setIpoList([...updated]);
+
+      onAddApplication?.(newApplication);
+      toast.success(`UPI mandate initiated for ${selectedIPO.companyName}`);
+      setShowApplyIPO(false);
+    } finally {
+      setSubmitting(false);
     }
-    loadGMP();
-  }, [ipos]);
-
-  // ✅ Add PAN
-  async function handleAddPAN(e: any) {
-    e.preventDefault();
-    setError("");
-
-    if (!SUPABASE_AVAILABLE) {
-      setError("Supabase is not configured. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.");
-      return;
-    }
-
-    if (!isAngelOneDemat(dmat)) {
-      setError("Only Angel One demat accounts are supported (DP must start with 12081600).");
-      return;
-    }
-
-    const { error: insertError } = await supabase.from("pan_cards").insert({
-      user_id: userId,
-      pan_number: panNumber.toUpperCase(),
-      dmat_account: dmat,
-    });
-
-    if (insertError) {
-      if (insertError.code === "23505") setError("This PAN is already linked.");
-      else setError(insertError.message);
-      return;
-    }
-
-    setPanHolderName("");
-    setPanNumber("");
-    setDmat("");
-    setShowAddPAN(false);
-    window.location.reload();
-  }
-
-  // ✅ Delete PAN
-  async function handleDeletePAN(id: string) {
-    if (!SUPABASE_AVAILABLE) {
-      setError("Supabase is not configured.");
-      return;
-    }
-    await supabase.from("pan_cards").delete().eq("id", id);
-    window.location.reload();
-  }
-
-  // ✅ Apply IPO (Store + Redirect)
-  async function handleSubmitApplication(e: any) {
-    e.preventDefault();
-    setError("");
-
-    if (!SUPABASE_AVAILABLE) {
-      setError("Supabase is not configured. IPO application cannot be recorded.");
-      return;
-    }
-
-    if (!selectedIPO) return setError("Select an IPO first.");
-    if (!selectedPANForApplication) return setError("Select a PAN card first.");
-    if (!isAngelOneDemat(selectedPANForApplication.dmat_account)) return setError("Selected demat is not Angel One.");
-
-    // Resolve IPO id in DB from symbol
-    const { data: ipoRow } = await supabase
-      .from("ipos")
-      .select("id")
-      .eq("symbol", selectedIPO.symbol)
-      .limit(1)
-      .maybeSingle();
-
-    if (!ipoRow?.id) {
-      setError("IPO not found in database. Please sync IPOs first.");
-      return;
-    }
-
-    const { error: insertError } = await supabase.from("ipo_applications").insert({
-      user_id: userId,
-      ipo_id: ipoRow.id,
-      pan_number: selectedPANForApplication.pan_number,
-      dmat_account: selectedPANForApplication.dmat_account,
-      applied_lots: lots,
-      status: "PENDING",
-    });
-
-    if (insertError) {
-      setError(insertError.message);
-      return;
-    }
-
-    redirectToAngelIPO(selectedIPO.symbol);
-    setShowApplyIPO(false);
   }
 
   return (
-    <div className="pt-24 pb-8 px-6 flex gap-6 min-h-screen bg-white">
-      {/* 70% - IPO Market Data */}
-      <div className="flex-1 overflow-y-auto pr-4 space-y-4">
-        <div className="flex justify-between items-center mb-6">
-          <h2 className="text-2xl font-bold flex items-center gap-2">
-            <TrendingUp className="w-6 h-6 text-blue-600" />
-            Active IPOs in Market
-          </h2>
-          <Button onClick={refreshIPOs} disabled={iposLoading} size="sm">
-            {iposLoading ? "Refreshing..." : "Refresh"}
-          </Button>
-        </div>
+    <div className="mx-auto max-w-[1600px] px-4 pb-12 pt-24 md:pt-24 sm:px-6 lg:px-8">
+      {/* Top KPI Summary */}
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="border-border bg-card shadow-xs">
+          <CardContent className="p-4">
+            <p className="text-xs font-medium text-muted-foreground">Open for Bidding</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-accent-foreground">{openCount} IPOs</p>
+            <p className="mt-1 text-xs text-muted-foreground">{upcomingCount} upcoming in pipeline</p>
+          </CardContent>
+        </Card>
 
-        {iposError && (
-          <div className="p-3 bg-yellow-50 border border-yellow-200 rounded text-yellow-800 text-sm">
-            ⚠️ {iposError}
-          </div>
-        )}
+        <Card className="border-border bg-card shadow-xs">
+          <CardContent className="p-4">
+            <p className="text-xs font-medium text-muted-foreground">Average Grey Market (GMP)</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+              +₹{avgGmp}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">Indicative premium across tracked issues</p>
+          </CardContent>
+        </Card>
 
-        {iposLoading && ipoList.length === 0 ? (
-          <div className="text-center py-12 text-muted-foreground">Loading IPO data...</div>
-        ) : (
-          <div className="space-y-3">
-            {ipoList.map((ipo) => (
-              <Card 
-                key={ipo.id} 
-                className={`cursor-pointer hover:shadow-lg transition-all ${
-                  selectedIPO?.id === ipo.id ? "ring-2 ring-blue-500 bg-blue-50" : ""
-                }`}
-                onClick={() => {
-                  setSelectedIPO(ipo);
-                  setShowApplyIPO(true);
-                }}
-              >
-                <CardContent className="pt-4">
-                  <div className="flex justify-between items-start mb-3">
-                    <div>
-                      <h3 className="font-bold text-lg">{ipo.name}</h3>
-                      <p className="text-sm text-muted-foreground">{ipo.symbol}</p>
-                    </div>
-                    {ipo.sme && <Badge className="bg-purple-600">SME IPO</Badge>}
-                  </div>
+        <Card className="border-border bg-card shadow-xs">
+          <CardContent className="p-4">
+            <p className="text-xs font-medium text-muted-foreground">Linked PAN & Demat</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{panCards.length}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Ready for multi-PAN bidding</p>
+          </CardContent>
+        </Card>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-                    <div>
-                      <p className="text-muted-foreground">Price</p>
-                      <p className="font-semibold">₹{ipo.price}</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">GMP</p>
-                      <p className="font-semibold text-green-600">
-                        {ipo.gmp !== null ? `₹${ipo.gmp}` : "Loading..."}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Opens</p>
-                      <p className="font-semibold">{ipo.open_date?.substring(0, 10)}</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Closes</p>
-                      <p className="font-semibold">{ipo.close_date?.substring(0, 10)}</p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm mt-3 pt-3 border-t">
-                    <div>
-                      <p className="text-muted-foreground">Allotment</p>
-                      <p className="font-semibold">{ipo.allotment_date?.substring(0, 10)}</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Listing</p>
-                      <p className="font-semibold">{ipo.listing_date?.substring(0, 10)}</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Category</p>
-                      <p className="font-semibold">{ipo.subscription_retail?.toFixed(2)}x (R)</p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">HNI</p>
-                      <p className="font-semibold">{ipo.subscription_hni?.toFixed(2)}x</p>
-                    </div>
-                  </div>
-
-                  <Button 
-                    className="w-full mt-3 bg-blue-600 hover:bg-blue-700"
-                    onClick={(e: React.MouseEvent) => {
-                      e.stopPropagation();
-                      setSelectedIPO(ipo);
-                      setShowApplyIPO(true);
-                    }}
-                  >
-                    Apply Now
-                  </Button>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
+        <Card className="border-border bg-card shadow-xs">
+          <CardContent className="p-4">
+            <p className="text-xs font-medium text-muted-foreground">Active Applications</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{applications.length}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {applications.filter((a) => a.status === "Allotted").length} allotted
+            </p>
+          </CardContent>
+        </Card>
       </div>
 
-      {/* 30% - PAN Cards Sidebar */}
-      <div className="w-[30%] min-w-[300px] bg-gradient-to-b from-blue-50 to-cyan-50 rounded-lg border border-blue-200 p-4 flex flex-col overflow-y-auto sticky top-24 h-[calc(100vh-6rem)]">
-        <h3 className="font-bold text-lg mb-4">My PAN Cards</h3>
+      {/* Main Split Workspace */}
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+        {/* Left: IPO Market List */}
+        <div className="flex-1 space-y-4">
+          <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(["all", "open", "upcoming", "closed"] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setStatusFilter(tab)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold capitalize transition ${
+                    statusFilter === tab
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {tab === "all" ? `All (${ipos.length})` : tab}
+                </button>
+              ))}
+            </div>
 
-        <div className="space-y-2 flex-1 overflow-y-auto">
-          {panCards.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-4">No PAN cards added yet</p>
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 sm:w-56">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search company or sector..."
+                  className="h-9 rounded-xl bg-background pl-9 text-sm"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={refreshIPOs}
+                disabled={iposLoading}
+                className="h-9 rounded-xl gap-1.5"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${iposLoading ? "animate-spin" : ""}`} />
+                <span className="hidden sm:inline">Sync</span>
+              </Button>
+            </div>
+          </div>
+
+          {filteredIPOs.length === 0 ? (
+            <Card className="border-border bg-card">
+              <CardContent className="py-12 text-center text-sm text-muted-foreground">
+                No IPOs match your current filter.
+              </CardContent>
+            </Card>
           ) : (
-            panCards.map((pan) => (
-              <Card key={pan.id} className="bg-white">
-                <CardContent className="p-3 text-sm">
-                  <div className="flex justify-between items-start mb-2">
-                    <div className="flex-1">
-                      <p className="font-semibold">{pan.pan_number}</p>
-                      <p className="text-xs text-muted-foreground">{pan.holder_name || "Account Holder"}</p>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleDeletePAN(pan.id)}
-                      className="h-6 w-6 p-0"
-                    >
-                      <Trash2 className="w-4 h-4 text-red-500" />
-                    </Button>
-                  </div>
-                  <p className="text-xs text-blue-600 font-mono">{pan.dmat_account}</p>
-                </CardContent>
-              </Card>
-            ))
+            <div className="space-y-3.5">
+              {filteredIPOs.map((ipo) => {
+                const upperPrice = parseUpperPrice(ipo.priceBand);
+                const minInvestment = upperPrice * ipo.lotSize;
+                const alreadyApplied = applications.some(
+                  (a) => a.ipoName.toLowerCase() === ipo.companyName.toLowerCase()
+                );
+
+                return (
+                  <Card
+                    key={ipo.id}
+                    className="border-border bg-card shadow-xs transition hover:border-primary/40 hover:shadow-sm"
+                  >
+                    <CardContent className="p-5">
+                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-base font-bold text-foreground sm:text-lg">
+                              {ipo.companyName}
+                            </h3>
+                            <Badge
+                              className={
+                                ipo.status === "open"
+                                  ? "bg-emerald-600 text-white hover:bg-emerald-600"
+                                  : ipo.status === "upcoming"
+                                  ? "bg-blue-600 text-white hover:bg-blue-600"
+                                  : "bg-slate-600 text-white hover:bg-slate-600"
+                              }
+                            >
+                              {ipo.status.toUpperCase()}
+                            </Badge>
+                            {alreadyApplied && (
+                              <Badge variant="outline" className="border-accent-foreground/40 text-accent-foreground">
+                                <CheckCircle2 className="mr-1 h-3 w-3" />
+                                Applied
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {ipo.sector} • Issue Size: <span className="font-medium text-foreground">{ipo.ipoSize}</span>
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={ipo.status !== "open"}
+                            onClick={() => openApplyModal(ipo)}
+                            className="rounded-xl bg-primary px-4 text-primary-foreground hover:opacity-95 disabled:opacity-50"
+                          >
+                            {ipo.status === "open" ? "Apply with UPI" : "Bidding Inactive"}
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-border/80 bg-muted/40 p-3 text-sm sm:grid-cols-4 tabular-nums">
+                        <div>
+                          <p className="text-[11px] text-muted-foreground">Price Band</p>
+                          <p className="font-semibold text-foreground">{ipo.priceBand}</p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-muted-foreground">Est. GMP</p>
+                          <p className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
+                            <TrendingUp className="h-3.5 w-3.5" />
+                            +₹{ipo.gmp}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-muted-foreground">Subscription</p>
+                          <p className="font-semibold text-foreground">{ipo.subscription}</p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-muted-foreground">Min. Investment</p>
+                          <p className="font-semibold text-foreground">
+                            ₹{minInvestment.toLocaleString("en-IN")} ({ipo.lotSize} sh)
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Calendar className="h-3.5 w-3.5" />
+                          Window: {ipo.openDate} → {ipo.closeDate}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Layers className="h-3.5 w-3.5" />
+                          Allotment: {ipo.allotmentDate} • Listing: {ipo.listingDate}
+                        </span>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
           )}
         </div>
 
-        {/* Add PAN Button */}
-        <Button 
-          onClick={() => setShowAddPAN(true)}
-          className="w-full mt-4 bg-blue-600 hover:bg-blue-700"
-        >
-          <Plus className="w-4 h-4 mr-2" />
-          Add PAN Card
-        </Button>
+        {/* Right: PAN & Demat Vault */}
+        <aside className="w-full lg:w-[360px] lg:sticky lg:top-24 rounded-2xl border border-border bg-card p-5 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Wallet className="h-4 w-4 text-accent-foreground" />
+              <h3 className="font-bold text-foreground">PAN & Demat Profiles</h3>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setError("");
+                setShowAddPAN(true);
+              }}
+              className="h-8 rounded-lg bg-primary text-xs text-primary-foreground"
+            >
+              <Plus className="mr-1 h-3.5 w-3.5" />
+              Add PAN
+            </Button>
+          </div>
+
+          <div className="space-y-2.5">
+            {panCards.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                No PAN card linked yet. Add a PAN & Demat account to place IPO bids.
+              </div>
+            ) : (
+              panCards.map((pan) => (
+                <div
+                  key={pan.id}
+                  className="rounded-xl border border-border bg-background p-3.5 text-sm"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-mono font-semibold tracking-wide text-foreground">
+                        {pan.panNumber}
+                      </p>
+                      <p className="text-xs text-muted-foreground">{pan.holderName}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePAN(pan.id)}
+                      aria-label={`Remove ${pan.panNumber}`}
+                      className="rounded-lg p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <p className="mt-2 font-mono text-xs text-accent-foreground">
+                    BO ID: {pan.dmatAccount}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+        </aside>
       </div>
 
       {/* Add PAN Dialog */}
       <Dialog open={showAddPAN} onOpenChange={setShowAddPAN}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md rounded-2xl">
           <DialogHeader>
-            <DialogTitle>Add PAN Card</DialogTitle>
-            <DialogDescription>Add a new PAN card linked to Angel One account</DialogDescription>
+            <DialogTitle>Link PAN & Demat Account</DialogTitle>
+            <DialogDescription>
+              Used for ASBA / UPI IPO applications and allotment tracking.
+            </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleAddPAN} className="space-y-4">
-            <div>
+            <div className="space-y-1.5">
               <Label>Account Holder Name *</Label>
-              <Input 
-                value={panHolderName} 
+              <Input
+                value={panHolderName}
                 onChange={(e) => setPanHolderName(e.target.value)}
-                placeholder="Your Name"
-                required 
+                placeholder="Full name as per PAN"
+                required
               />
             </div>
 
-            <div>
+            <div className="space-y-1.5">
               <Label>PAN Number *</Label>
-              <Input 
-                value={panNumber} 
+              <Input
+                value={panNumber}
                 onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
-                placeholder="AAAAA0000A"
+                placeholder="ABCDE1234F"
                 maxLength={10}
-                required 
+                className="font-mono uppercase"
+                required
               />
             </div>
 
-            <div>
-              <Label>Angel One Demat Account Number *</Label>
-              <Input 
-                value={dmat} 
+            <div className="space-y-1.5">
+              <Label>Demat / BO ID *</Label>
+              <Input
+                value={dmat}
                 onChange={(e) => setDmat(e.target.value)}
-                placeholder="12081600XXXXXX"
+                placeholder="1208160048291045"
                 maxLength={16}
-                required 
+                className="font-mono"
+                required
               />
-              <p className="text-xs text-muted-foreground mt-1">Must start with 12081600</p>
             </div>
 
-            {error && <p className="text-red-500 text-sm">{error}</p>}
+            {error && <p className="text-xs font-medium text-destructive">{error}</p>}
 
-            <div className="flex gap-2">
-              <Button variant="outline" type="button" onClick={() => setShowAddPAN(false)} className="flex-1">
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setShowAddPAN(false)}>
                 Cancel
               </Button>
-              <Button type="submit" className="flex-1 bg-blue-600 hover:bg-blue-700">
-                Add PAN
+              <Button type="submit" disabled={submitting} className="bg-primary text-primary-foreground">
+                {submitting ? "Saving..." : "Save Profile"}
               </Button>
             </div>
           </form>
@@ -350,75 +547,83 @@ export function Dashboard({ userId, ipos, panCards, refreshIPOs, iposLoading, ip
 
       {/* Apply IPO Dialog */}
       <Dialog open={showApplyIPO} onOpenChange={setShowApplyIPO}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md rounded-2xl">
           <DialogHeader>
-            <DialogTitle>Apply for {selectedIPO?.name}</DialogTitle>
-            <DialogDescription>Complete your IPO application details</DialogDescription>
+            <DialogTitle>Apply — {selectedIPO?.companyName}</DialogTitle>
+            <DialogDescription>
+              Cut-off bidding at ₹{cutOffPrice} per share • Lot size: {selectedIPO?.lotSize} shares
+            </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleSubmitApplication} className="space-y-4">
-            <div>
-              <Label>Select PAN Card *</Label>
-              <select 
-                className="border rounded w-full p-2 text-sm"
-                onChange={(e) => {
-                  const pan = panCards.find(p => p.id === e.target.value);
-                  setSelectedPANForApplication(pan);
-                }}
+            <div className="space-y-1.5">
+              <Label>Select PAN & Demat *</Label>
+              <select
+                value={selectedPanId}
+                onChange={(e) => setSelectedPanId(e.target.value)}
+                className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
                 required
               >
-                <option value="">Choose a PAN card</option>
+                <option value="">Choose PAN profile</option>
                 {panCards.map((pan) => (
                   <option key={pan.id} value={pan.id}>
-                    {pan.pan_number} - {pan.holder_name}
+                    {pan.panNumber} — {pan.holderName}
                   </option>
                 ))}
               </select>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label>Lot Size *</Label>
-                <Input 
-                  type="number" 
-                  min={1} 
-                  value={lots} 
-                  onChange={(e) => setLots(Number(e.target.value))}
-                  required 
+              <div className="space-y-1.5">
+                <Label>Lots *</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={15}
+                  value={lots}
+                  onChange={(e) => setLots(Math.max(1, Number(e.target.value) || 1))}
+                  required
                 />
               </div>
 
-              <div>
-                <Label>Cut-off Price *</Label>
-                <Input 
-                  type="number" 
-                  step="0.01"
-                  value={cutOffPrice} 
-                  onChange={(e) => setCutOffPrice(e.target.value)}
-                  placeholder={selectedIPO?.price}
-                  required 
+              <div className="space-y-1.5">
+                <Label>UPI ID *</Label>
+                <Input
+                  value={upi}
+                  onChange={(e) => setUpi(e.target.value)}
+                  placeholder="name@okicici"
+                  required
                 />
               </div>
             </div>
 
-            <div>
-              <Label>UPI ID for Amount Blocking *</Label>
-              <Input 
-                value={upi} 
-                onChange={(e) => setUpi(e.target.value)}
-                placeholder="yourname@upi"
-                required 
-              />
+            <div className="rounded-xl border border-border bg-muted/50 p-3.5 text-xs space-y-1.5 tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Total Shares</span>
+                <span className="font-semibold">{totalShares.toLocaleString("en-IN")}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">UPI Mandate Block</span>
+                <span className="font-bold text-foreground">
+                  ₹{totalBidAmount.toLocaleString("en-IN")}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Est. GMP Gain</span>
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                  +₹{estListingGain.toLocaleString("en-IN")}
+                </span>
+              </div>
             </div>
 
-            {error && <p className="text-red-500 text-sm">{error}</p>}
+            {error && <p className="text-xs font-medium text-destructive">{error}</p>}
 
-            <div className="flex gap-2">
-              <Button variant="outline" type="button" onClick={() => setShowApplyIPO(false)} className="flex-1">
+            <div className="flex justify-end gap-2 pt-1">
+              <Button type="button" variant="outline" onClick={() => setShowApplyIPO(false)}>
                 Cancel
               </Button>
-              <Button type="submit" className="flex-1 bg-green-600 hover:bg-green-700">
-                Apply via Angel One
+              <Button type="submit" disabled={submitting} className="bg-primary text-primary-foreground">
+                {submitting ? "Submitting..." : "Approve UPI Mandate"}
               </Button>
             </div>
           </form>
