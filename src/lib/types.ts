@@ -1,4 +1,4 @@
-export interface User {
+﻿export interface User {
   id: string;
   userId: string;
   email: string;
@@ -16,11 +16,19 @@ export interface PANCard {
   createdAt: string;
 }
 
+export interface SubscriptionBreakdown {
+  qib: string;
+  nii: string;
+  retail: string;
+  total: string;
+}
+
 export interface IPO {
   id: string;
   companyName: string;
   gmp: number;
   subscription: string;
+  subscriptionBreakdown?: SubscriptionBreakdown;
   priceBand: string;
   ipoSize: string;
   openDate: string;

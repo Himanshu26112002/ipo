@@ -18,6 +18,9 @@ import {
   Layers,
   Wallet,
   CheckCircle2,
+  Info,
+  Building2,
+  BarChart3,
 } from "lucide-react";
 
 interface DashboardProps {
@@ -55,6 +58,7 @@ export function Dashboard({
 
   const [showAddPAN, setShowAddPAN] = useState(false);
   const [showApplyIPO, setShowApplyIPO] = useState(false);
+  const [detailsIPO, setDetailsIPO] = useState<IPO | null>(null);
 
   const [panNumber, setPanNumber] = useState("");
   const [panHolderName, setPanHolderName] = useState("");
@@ -237,7 +241,7 @@ export function Dashboard({
   }
 
   return (
-    <div className="mx-auto max-w-[1600px] px-4 pb-12 pt-24 md:pt-24 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[1600px] px-4 pb-12 pt-24 sm:px-6 lg:px-8">
       {/* Top KPI Summary */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card className="border-border bg-card shadow-xs">
@@ -260,7 +264,7 @@ export function Dashboard({
 
         <Card className="border-border bg-card shadow-xs">
           <CardContent className="p-4">
-            <p className="text-xs font-medium text-muted-foreground">Linked PAN & Demat</p>
+            <p className="text-xs font-medium text-muted-foreground">Linked PAN &amp; Demat</p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{panCards.length}</p>
             <p className="mt-1 text-xs text-muted-foreground">Ready for multi-PAN bidding</p>
           </CardContent>
@@ -369,11 +373,23 @@ export function Dashboard({
                             )}
                           </div>
                           <p className="mt-0.5 text-xs text-muted-foreground">
-                            {ipo.sector} • Issue Size: <span className="font-medium text-foreground">{ipo.ipoSize}</span>
+                            {ipo.sector} • Issue Size:{" "}
+                            <span className="font-medium text-foreground">{ipo.ipoSize}</span> • Lot:{" "}
+                            <span className="font-medium text-foreground">{ipo.lotSize} shares</span>
                           </p>
                         </div>
 
                         <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setDetailsIPO(ipo)}
+                            className="rounded-xl gap-1.5"
+                          >
+                            <Info className="h-3.5 w-3.5" />
+                            Details
+                          </Button>
                           <Button
                             type="button"
                             size="sm"
@@ -405,7 +421,7 @@ export function Dashboard({
                         <div>
                           <p className="text-[11px] text-muted-foreground">Min. Investment</p>
                           <p className="font-semibold text-foreground">
-                            ₹{minInvestment.toLocaleString("en-IN")} ({ipo.lotSize} sh)
+                            ₹{minInvestment.toLocaleString("en-IN")}
                           </p>
                         </div>
                       </div>
@@ -433,7 +449,7 @@ export function Dashboard({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Wallet className="h-4 w-4 text-accent-foreground" />
-              <h3 className="font-bold text-foreground">PAN & Demat Profiles</h3>
+              <h3 className="font-bold text-foreground">PAN &amp; Demat Profiles</h3>
             </div>
             <Button
               type="button"
@@ -452,7 +468,7 @@ export function Dashboard({
           <div className="space-y-2.5">
             {panCards.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-                No PAN card linked yet. Add a PAN & Demat account to place IPO bids.
+                No PAN card linked yet. Add a PAN &amp; Demat account to place IPO bids.
               </div>
             ) : (
               panCards.map((pan) => (
@@ -486,11 +502,151 @@ export function Dashboard({
         </aside>
       </div>
 
+      {/* IPO Details & Subscription Breakdown Modal */}
+      <Dialog open={!!detailsIPO} onOpenChange={(open) => !open && setDetailsIPO(null)}>
+        <DialogContent className="max-w-2xl rounded-2xl max-h-[90vh] overflow-y-auto">
+          {detailsIPO && (
+            <>
+              <DialogHeader>
+                <div className="flex flex-wrap items-center gap-2">
+                  <DialogTitle className="text-lg font-bold">{detailsIPO.companyName}</DialogTitle>
+                  <Badge className="bg-primary text-primary-foreground">{detailsIPO.sector}</Badge>
+                </div>
+                <DialogDescription>
+                  Issue Size: {detailsIPO.ipoSize} • Price Band: {detailsIPO.priceBand} • Lot Size: {detailsIPO.lotSize} shares
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-4 pt-1 text-sm">
+                {/* Key Issue & GMP Strip */}
+                <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/40 p-3.5 sm:grid-cols-4 tabular-nums">
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">Price Band</p>
+                    <p className="font-semibold text-foreground">{detailsIPO.priceBand}</p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">Lot Size</p>
+                    <p className="font-semibold text-foreground">{detailsIPO.lotSize} Shares</p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">Est. GMP</p>
+                    <p className="font-semibold text-emerald-600 dark:text-emerald-400">
+                      +₹{detailsIPO.gmp} / share
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">Min. Bid (1 Lot)</p>
+                    <p className="font-semibold text-foreground">
+                      ₹{(parseUpperPrice(detailsIPO.priceBand) * detailsIPO.lotSize).toLocaleString("en-IN")}
+                    </p>
+                  </div>
+                </div>
+
+                {/* QIB / NII / Retail Subscription Breakdown */}
+                <div className="rounded-xl border border-border bg-card p-4">
+                  <div className="mb-3 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <BarChart3 className="h-4 w-4 text-accent-foreground" />
+                      <h4 className="font-semibold text-foreground">Category Subscription Breakdown</h4>
+                    </div>
+                    <span className="text-xs font-semibold text-accent-foreground tabular-nums">
+                      Overall: {detailsIPO.subscriptionBreakdown?.total ?? detailsIPO.subscription}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3 text-center tabular-nums">
+                    <div className="rounded-xl border border-border bg-background p-3">
+                      <p className="text-[11px] font-medium text-muted-foreground">QIB (Institutional)</p>
+                      <p className="mt-1 text-base font-bold text-foreground">
+                        {detailsIPO.subscriptionBreakdown?.qib ?? "—"}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-border bg-background p-3">
+                      <p className="text-[11px] font-medium text-muted-foreground">NII (HNI)</p>
+                      <p className="mt-1 text-base font-bold text-foreground">
+                        {detailsIPO.subscriptionBreakdown?.nii ?? "—"}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-border bg-background p-3">
+                      <p className="text-[11px] font-medium text-muted-foreground">Retail (RII)</p>
+                      <p className="mt-1 text-base font-bold text-foreground">
+                        {detailsIPO.subscriptionBreakdown?.retail ?? "—"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Company Financials: Revenue, Profit, EPS */}
+                <div className="rounded-xl border border-border bg-card p-4">
+                  <div className="mb-3 flex items-center gap-2">
+                    <Building2 className="h-4 w-4 text-accent-foreground" />
+                    <h4 className="font-semibold text-foreground">Financial Snapshot</h4>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 tabular-nums">
+                    <div className="rounded-xl border border-border bg-muted/30 p-3">
+                      <p className="text-[11px] text-muted-foreground">Revenue</p>
+                      <p className="mt-1 font-bold text-foreground">{detailsIPO.financials.revenue}</p>
+                    </div>
+                    <div className="rounded-xl border border-border bg-muted/30 p-3">
+                      <p className="text-[11px] text-muted-foreground">Net Profit (PAT)</p>
+                      <p className="mt-1 font-bold text-emerald-600 dark:text-emerald-400">
+                        {detailsIPO.financials.profit}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-border bg-muted/30 p-3">
+                      <p className="text-[11px] text-muted-foreground">EPS</p>
+                      <p className="mt-1 font-bold text-foreground">{detailsIPO.financials.eps}</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Company & Business Overview */}
+                <div className="space-y-2 rounded-xl border border-border bg-background p-4 text-xs leading-relaxed text-muted-foreground">
+                  <p>
+                    <span className="font-semibold text-foreground">Company Profile: </span>
+                    {detailsIPO.companyProfile}
+                  </p>
+                  <p>
+                    <span className="font-semibold text-foreground">Business Overview: </span>
+                    {detailsIPO.businessOverview}
+                  </p>
+                  <p className="pt-1 font-medium text-foreground tabular-nums">
+                    Schedule: Open {detailsIPO.openDate} • Close {detailsIPO.closeDate} • Allotment{" "}
+                    {detailsIPO.allotmentDate} • Refund {detailsIPO.refundDate} • Listing{" "}
+                    {detailsIPO.listingDate}
+                  </p>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button type="button" variant="outline" onClick={() => setDetailsIPO(null)}>
+                    Close
+                  </Button>
+                  {detailsIPO.status === "open" && (
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        const target = detailsIPO;
+                        setDetailsIPO(null);
+                        openApplyModal(target);
+                      }}
+                      className="bg-primary text-primary-foreground"
+                    >
+                      Apply with UPI
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
       {/* Add PAN Dialog */}
       <Dialog open={showAddPAN} onOpenChange={setShowAddPAN}>
         <DialogContent className="max-w-md rounded-2xl">
           <DialogHeader>
-            <DialogTitle>Link PAN & Demat Account</DialogTitle>
+            <DialogTitle>Link PAN &amp; Demat Account</DialogTitle>
             <DialogDescription>
               Used for ASBA / UPI IPO applications and allotment tracking.
             </DialogDescription>
@@ -557,7 +713,7 @@ export function Dashboard({
 
           <form onSubmit={handleSubmitApplication} className="space-y-4">
             <div className="space-y-1.5">
-              <Label>Select PAN & Demat *</Label>
+              <Label>Select PAN &amp; Demat *</Label>
               <select
                 value={selectedPanId}
                 onChange={(e) => setSelectedPanId(e.target.value)}

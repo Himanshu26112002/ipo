@@ -6,6 +6,12 @@ export const mockIPOs: IPO[] = [
     companyName: 'Apex Cloud & AI Systems Ltd',
     gmp: 118,
     subscription: '38.4x',
+    subscriptionBreakdown: {
+      qib: '48.2x',
+      nii: '41.6x',
+      retail: '24.5x',
+      total: '38.4x'
+    },
     priceBand: '₹310 - ₹328',
     ipoSize: '₹2,150 Cr',
     openDate: '2026-12-10',
@@ -29,6 +35,12 @@ export const mockIPOs: IPO[] = [
     companyName: 'Suryodaya Grid & Storage Ltd',
     gmp: 74,
     subscription: '24.9x',
+    subscriptionBreakdown: {
+      qib: '31.0x',
+      nii: '26.4x',
+      retail: '17.2x',
+      total: '24.9x'
+    },
     priceBand: '₹440 - ₹462',
     ipoSize: '₹3,400 Cr',
     openDate: '2026-12-11',
@@ -52,6 +64,12 @@ export const mockIPOs: IPO[] = [
     companyName: 'Kaveri Precision MedTech Ltd',
     gmp: 92,
     subscription: '54.2x',
+    subscriptionBreakdown: {
+      qib: '66.8x',
+      nii: '58.1x',
+      retail: '36.9x',
+      total: '54.2x'
+    },
     priceBand: '₹245 - ₹260',
     ipoSize: '₹680 Cr',
     openDate: '2026-12-04',
@@ -75,6 +93,12 @@ export const mockIPOs: IPO[] = [
     companyName: 'Narmada Rail & Freight Infra Ltd',
     gmp: 64,
     subscription: 'Not Open',
+    subscriptionBreakdown: {
+      qib: '0.0x',
+      nii: '0.0x',
+      retail: '0.0x',
+      total: 'Not Open'
+    },
     priceBand: '₹188 - ₹198',
     ipoSize: '₹1,290 Cr',
     openDate: '2026-12-17',
@@ -98,6 +122,12 @@ export const mockIPOs: IPO[] = [
     companyName: 'Vardhman Specialty Alloys SME',
     gmp: 48,
     subscription: '19.6x',
+    subscriptionBreakdown: {
+      qib: '14.2x',
+      nii: '24.8x',
+      retail: '19.8x',
+      total: '19.6x'
+    },
     priceBand: '₹132 - ₹140',
     ipoSize: '₹64 Cr',
     openDate: '2026-12-10',
@@ -121,6 +151,12 @@ export const mockIPOs: IPO[] = [
     companyName: 'Arogya Digital Health & Labs Ltd',
     gmp: 81,
     subscription: 'Not Open',
+    subscriptionBreakdown: {
+      qib: '0.0x',
+      nii: '0.0x',
+      retail: '0.0x',
+      total: 'Not Open'
+    },
     priceBand: '₹375 - ₹395',
     ipoSize: '₹1,520 Cr',
     openDate: '2026-12-18',

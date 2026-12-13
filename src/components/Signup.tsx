@@ -1,10 +1,8 @@
-import { useState } from 'react';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { Label } from './ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
-import { UserPlus, Eye, EyeOff } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+﻿import { useState } from "react";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { supabase, SUPABASE_AVAILABLE } from "../lib/supabase";
+import { Eye, EyeOff, ArrowRight, ShieldCheck, TrendingUp } from "lucide-react";
 
 interface SignupProps {
   onSignup: (user: any) => void;
@@ -12,163 +10,207 @@ interface SignupProps {
 }
 
 export function Signup({ onSignup, onSwitchToLogin }: SignupProps) {
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [userId, setUserId] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
+    setError("");
+
+    if (!fullName.trim() || !email.trim() || !password) {
+      setError("Please fill in all required fields.");
+      return;
+    }
 
     if (password.length < 6) {
-      setError('Password must be at least 6 characters long.');
+      setError("Password must be at least 6 characters.");
       return;
     }
 
     if (password !== confirmPassword) {
-      setError('Passwords do not match.');
+      setError("Passwords do not match.");
       return;
     }
 
-    const { data, error: signUpError } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          fullName,
-          userId,
+    setLoading(true);
+    try {
+      if (!SUPABASE_AVAILABLE) {
+        onSignup({
+          id: `local-${Date.now()}`,
+          email: email.trim(),
+          user_metadata: { full_name: fullName.trim() },
+        });
+        return;
+      }
+
+      const { data, error: authError } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: { full_name: fullName.trim() },
         },
-      },
-    });
+      });
 
-    if (signUpError || !data.user) {
-      setError(signUpError?.message || 'Signup failed');
-      return;
+      if (authError) {
+        setError(authError.message);
+        return;
+      }
+
+      if (data.user) {
+        onSignup(data.user);
+      } else {
+        setError("Account created. Please check your email to verify.");
+      }
+    } catch {
+      setError("Unable to create account. Please try again.");
+    } finally {
+      setLoading(false);
     }
-
-    onSignup(data.user);
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-cyan-50 flex items-center justify-center p-4">
-      <Card className="w-full max-w-md shadow-xl">
-        <CardHeader className="space-y-1">
-          <div className="flex justify-center mb-4">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-600 to-cyan-600 flex items-center justify-center">
-              <span className="text-3xl">📈</span>
-            </div>
+    <main className="min-h-screen w-full bg-background px-4 py-10 flex items-center justify-center">
+      <div className="w-full max-w-[420px]">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <div className="mb-3.5 h-12 w-12 shrink-0 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center shadow-md">
+            <TrendingUp className="h-6 w-6" />
           </div>
-          <CardTitle className="text-center">Create Account</CardTitle>
-          <CardDescription className="text-center">
-            Join the IPO Platform to start investing
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            Create IPO Terminal Account
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Track IPOs, manage PAN mandates, and monitor allotments
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-border bg-card p-6 sm:p-7 shadow-sm">
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="fullName">Full Name</Label>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="fullName"
+                className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+              >
+                Full Name
+              </label>
               <Input
                 id="fullName"
                 type="text"
-                placeholder="Enter your full name"
+                placeholder="Full name as per PAN"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
+                className="h-11 w-full rounded-xl border-input bg-background px-3.5 text-sm text-foreground"
                 required
               />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="signup-email"
+                className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+              >
+                Email Address
+              </label>
               <Input
-                id="email"
+                id="signup-email"
                 type="email"
-                placeholder="your.email@example.com"
+                autoComplete="email"
+                placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                className="h-11 w-full rounded-xl border-input bg-background px-3.5 text-sm text-foreground"
                 required
               />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="userId">Unique User ID</Label>
-              <Input
-                id="userId"
-                type="text"
-                placeholder="Choose a unique user ID"
-                value={userId}
-                onChange={(e) => setUserId(e.target.value)}
-                required
-              />
-              <p className="text-xs text-muted-foreground">
-                This will be used to login to your account
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="signup-password"
+                className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+              >
+                Password
+              </label>
               <div className="relative">
                 <Input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  placeholder="Create a strong password"
+                  id="signup-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="At least 6 characters"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  className="h-11 w-full rounded-xl border-input bg-background px-3.5 pr-11 text-sm text-foreground"
                   required
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground"
                 >
-                  {showPassword ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="confirmPassword">Confirm Password</Label>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="confirm-password"
+                className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+              >
+                Confirm Password
+              </label>
               <Input
-                id="confirmPassword"
-                type={showPassword ? 'text' : 'password'}
-                placeholder="Re-enter your password"
+                id="confirm-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="Re-enter password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
+                className="h-11 w-full rounded-xl border-input bg-background px-3.5 text-sm text-foreground"
                 required
               />
             </div>
 
             {error && (
-              <div className="p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
+              <div
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive"
+              >
                 {error}
               </div>
             )}
 
-            <Button type="submit" className="w-full gap-2 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700">
-              <UserPlus className="w-4 h-4" />
-              Create Account
+            <Button
+              type="submit"
+              disabled={loading}
+              className="h-11 w-full rounded-xl bg-primary font-semibold text-primary-foreground hover:opacity-95"
+            >
+              {loading ? "Creating account..." : "Create Account"}
+              {!loading && <ArrowRight className="ml-2 h-4 w-4" />}
             </Button>
-
-            <div className="text-center text-sm">
-              <span className="text-muted-foreground">Already have an account? </span>
-              <button
-                type="button"
-                onClick={onSwitchToLogin}
-                className="text-blue-600 hover:text-blue-700"
-              >
-                Sign in
-              </button>
-            </div>
           </form>
-        </CardContent>
-      </Card>
-    </div>
+
+          <div className="mt-5 border-t border-border pt-4 text-center text-xs text-muted-foreground">
+            Already have an account?{" "}
+            <button
+              type="button"
+              onClick={onSwitchToLogin}
+              className="font-semibold text-accent-foreground hover:underline"
+            >
+              Sign in
+            </button>
+          </div>
+        </div>
+
+        <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+          <ShieldCheck className="h-3.5 w-3.5 text-accent-foreground" />
+          Protected investor onboarding
+        </p>
+      </div>
+    </main>
   );
 }
